@@ -1,0 +1,19 @@
+import { useEffect, useState } from 'react'
+import { supabase } from '../lib/supabase'
+import { useAuth } from '../context/AuthContext'
+import { Search, Plus, BookOpen, FileText, CreditCard, Users, Megaphone, ClipboardList } from 'lucide-react'
+import type { ReactNode } from 'react'
+type Row=Record<string,unknown>
+const config:Record<string,{title:string;desc:string;table:string;icon:ReactNode;columns:string[]}> = {
+ students:{title:'Student directory',desc:'Review student registrations and account information.',table:'students',icon:<Users/>,columns:['full_name','phone','programme_name','status']},
+ programmes:{title:'Programmes',desc:'Explore available programmes at the centre.',table:'programmes',icon:<BookOpen/>,columns:['name','description','active']},
+ materials:{title:'Learning materials',desc:'Resources shared by authorised teachers and administrators.',table:'learning_materials',icon:<FileText/>,columns:['title','programme_name','created_at']},
+ payments:{title:'Payment records',desc:'Review payment records. Payments require staff verification.',table:'payments',icon:<CreditCard/>,columns:['amount','description','status','created_at']},
+ announcements:{title:'Announcements',desc:'Updates and notices from the coaching centre.',table:'announcements',icon:<Megaphone/>,columns:['title','body','created_at']},
+ results:{title:'Academic results',desc:'Results published by authorised centre staff.',table:'results',icon:<ClipboardList/>,columns:['subject','score','term','created_at']},
+ settings:{title:'Account settings',desc:'Your profile and account preferences.',table:'profiles',icon:<Users/>,columns:['full_name','email','phone','role']}
+}
+export default function Workspace(){const section=location.pathname.split('/').pop()||'programmes';const c=config[section]||config.programmes;const {profile}=useAuth();const [rows,setRows]=useState<Row[]>([]),[loading,setLoading]=useState(true),[search,setSearch]=useState(''),[error,setError]=useState('')
+ useEffect(()=>{let live=true;async function load(){if(!supabase){setLoading(false);setError('Connect Supabase to load live records.');return}let q=supabase.from(c.table).select('*').order('created_at',{ascending:false}).limit(100);if(section==='settings'&&profile)q=supabase.from('profiles').select('*').eq('id',profile.id);const {data,error}=await q;if(live){setRows((data||[]) as Row[]);setError(error?.message||'');setLoading(false)}}void load();return()=>{live=false}},[section,c.table,profile])
+ const filtered=rows.filter(r=>Object.values(r).join(' ').toLowerCase().includes(search.toLowerCase()))
+ return <><div className="welcome-row"><div><div className="eyebrow">MANAGEMENT WORKSPACE</div><h1>{c.title}</h1><p>{c.desc}</p></div>{['students','programmes','announcements','materials'].includes(section)&&profile?.role==='admin'&&<button className="btn btn-primary" onClick={()=>alert('Create workflow: configure the relevant form and database policy before publishing records.')}><Plus size={17}/> Create new</button>}</div><section className="panel data-panel"><div className="table-toolbar"><div className="search-box"><Search size={17}/><input placeholder="Search records…" value={search} onChange={e=>setSearch(e.target.value)}/></div><span className="record-count">{filtered.length} records</span></div>{loading?<div className="empty-state"><div className="spinner"/><small>Loading records…</small></div>:error?<div className="empty-state"><b>Records are not available</b><small>{error}</small></div>:filtered.length===0?<div className="empty-state"><span>{c.icon}</span><b>No records to display</b><small>When records are added, they will appear here.</small></div>:<div className="table-wrap"><table><thead><tr>{c.columns.map(x=><th key={x}>{x.replace('_',' ')}</th>)}</tr></thead><tbody>{filtered.map((r,i)=><tr key={String(r.id||i)}>{c.columns.map(col=><td key={col}>{String(r[col]??'—')}</td>)}</tr>)}</tbody></table></div>}</section></>}
